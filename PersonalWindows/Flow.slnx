@@ -1,0 +1,6 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Flow.App/Flow.App.csproj" />
+    <Project Path="src/Flow.Core/Flow.Core.csproj" />
+  </Folder>
+</Solution>

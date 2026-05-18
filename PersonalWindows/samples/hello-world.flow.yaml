@@ -1,0 +1,18 @@
+schema: flow.shortcut/v1
+id: com.flow.samples.hello-world
+name: Hello, Flow!
+description: A minimal sample shortcut. Shows a tray notification when run.
+version: 1.0.0
+hotkey: Ctrl+Alt+H
+tags: [sample, demo, intro]
+author:
+  name: Flow Team
+permissions:
+  - ui.notify
+parameters: []
+steps:
+  - id: greet
+    action: ui.toast
+    inputs:
+      title: Hello from Flow
+      body: This is your first shortcut. Edit me at samples/hello-world.flow.yaml

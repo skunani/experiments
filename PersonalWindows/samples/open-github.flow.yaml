@@ -1,0 +1,14 @@
+schema: flow.shortcut/v1
+id: com.flow.samples.open-github
+name: Open GitHub
+description: Opens github.com in the default browser.
+version: 1.0.0
+tags: [web, dev]
+author:
+  name: Flow Team
+permissions:
+  - network.https: ["github.com"]
+steps:
+  - action: web.open
+    inputs:
+      url: https://github.com

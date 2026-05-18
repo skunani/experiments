@@ -1,0 +1,14 @@
+schema: flow.shortcut/v1
+id: com.flow.samples.open-notepad
+name: Open Notepad
+description: Launches Notepad. Demonstrates the os.run action.
+version: 1.0.0
+tags: [system]
+author:
+  name: Flow Team
+permissions:
+  - process.start: ["notepad.exe"]
+steps:
+  - action: os.run
+    inputs:
+      path: notepad.exe
