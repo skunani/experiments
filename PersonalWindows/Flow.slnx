@@ -1,6 +1,11 @@
 <Solution>
+  <Configurations>
+    <Platform Name="x64" />
+  </Configurations>
   <Folder Name="/src/">
-    <Project Path="src/Flow.App/Flow.App.csproj" />
+    <Project Path="src/Flow.App/Flow.App.csproj">
+      <Platform Project="x64" />
+    </Project>
     <Project Path="src/Flow.Core/Flow.Core.csproj" />
   </Folder>
 </Solution>

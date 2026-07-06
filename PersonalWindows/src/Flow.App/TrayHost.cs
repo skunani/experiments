@@ -21,29 +21,31 @@ public sealed class TrayHost : IDisposable
 {
     private TaskbarIcon? _tray;
     private MouseHook? _hook;
+    private HotkeyManager? _hotkeys;
+    private readonly Dictionary<int, Shortcut> _hotkeyMap = new();
     private PopupWindow? _popup;
     private ShortcutIndex? _index;
+    private ShortcutRunner? _runner;
     private ShortcutWatcher? _watcher;
     private DispatcherQueue? _uiQueue;
+    private ToastWindow? _toast;
 
     public void Initialize()
     {
         _uiQueue = DispatcherQueue.GetForCurrentThread();
         _index = new ShortcutIndex();
+        _toast = new ToastWindow();
 
         Func<string, string, Task> notifier = (title, body) =>
         {
-            _uiQueue.TryEnqueue(() =>
-            {
-                _tray?.ShowNotification(title: title, message: body, icon: NotificationIcon.Info);
-            });
+            ShowNotification(title, body);
             return Task.CompletedTask;
         };
 
         var registry = ActionRegistry.CreateDefault(notifier);
-        var runner = new ShortcutRunner(registry);
+        _runner = new ShortcutRunner(registry);
 
-        var vm = new PopupViewModel(_index, runner);
+        var vm = new PopupViewModel(_index, _runner);
         _popup = new PopupWindow(vm);
 
         _watcher = new ShortcutWatcher(_index, _uiQueue);
@@ -60,6 +62,7 @@ public sealed class TrayHost : IDisposable
         _tray = new TaskbarIcon
         {
             ToolTipText = "Flow — middle-click anywhere to open",
+            Icon = LoadTrayIcon(),
         };
         _tray.LeftClickCommand = new RelayCommandSimple(ShowPopup);
         _tray.ContextMenuMode = ContextMenuMode.SecondWindow;
@@ -69,6 +72,87 @@ public sealed class TrayHost : IDisposable
         _hook = new MouseHook();
         _hook.MiddleClicked += OnMiddleClick;
         _hook.Install();
+
+        // Global keyboard hotkeys: register whatever the index currently exposes, and
+        // re-register whenever the shortcut set changes (watcher refresh, edits, etc.).
+        _hotkeys = new HotkeyManager();
+        _hotkeys.Logger = Log;
+        _hotkeys.HotkeyPressed += OnHotkeyPressed;
+        _hotkeys.Start();
+        _index.Shortcuts.CollectionChanged += (_, _) => RegisterHotkeys();
+        RegisterHotkeys();
+    }
+
+    private void RegisterHotkeys()
+    {
+        if (_hotkeys is null || _index is null) return;
+
+        _hotkeyMap.Clear();
+        var registrations = new List<(int Id, uint Modifiers, uint VirtualKey)>();
+        var nextId = 1;
+
+        foreach (var shortcut in _index.Shortcuts)
+        {
+            if (!HotkeyParser.TryParse(shortcut.Hotkey, out var mods, out var vk))
+                continue;
+
+            var id = nextId++;
+            _hotkeyMap[id] = shortcut;
+            registrations.Add((id, mods, vk));
+        }
+
+        _hotkeys.SetHotkeys(registrations);
+    }
+
+    private void OnHotkeyPressed(int id)
+    {
+        // Raised on the hotkey message-loop thread; marshal onto the UI thread to run.
+        _uiQueue?.TryEnqueue(async () =>
+        {
+            if (_runner is null || !_hotkeyMap.TryGetValue(id, out var shortcut))
+                return;
+
+            await _runner.RunAsync(shortcut);
+        });
+    }
+
+    private void ShowNotification(string title, string body)
+    {
+        try
+        {
+            _toast?.Show(title, body);
+        }
+        catch (Exception ex) { Log($"toast failed: {ex}"); }
+    }
+
+    private static System.Drawing.Icon LoadTrayIcon()
+    {
+        try
+        {
+            var exe = Environment.ProcessPath ?? System.Reflection.Assembly.GetEntryAssembly()?.Location;
+            if (!string.IsNullOrEmpty(exe))
+            {
+                var icon = System.Drawing.Icon.ExtractAssociatedIcon(exe);
+                if (icon is not null) return icon;
+            }
+        }
+        catch (Exception ex) { Log($"LoadTrayIcon failed: {ex.Message}"); }
+
+        return System.Drawing.SystemIcons.Application;
+    }
+
+    private static readonly string LogPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "Flow", "flow.log");
+
+    private static void Log(string message)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(LogPath)!);
+            File.AppendAllText(LogPath, $"{DateTime.Now:HH:mm:ss.fff}  {message}{Environment.NewLine}");
+        }
+        catch { /* logging must never throw */ }
     }
 
     private MenuFlyout BuildContextFlyout()
@@ -122,6 +206,7 @@ public sealed class TrayHost : IDisposable
     public void Dispose()
     {
         _hook?.Dispose();
+        _hotkeys?.Dispose();
         _tray?.Dispose();
         _watcher?.Dispose();
     }
